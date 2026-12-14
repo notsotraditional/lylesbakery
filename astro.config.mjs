@@ -8,6 +8,8 @@ const secret = (optional = true) => envField.string({ context: 'server', access:
 export default defineConfig({
   output: 'static',
   adapter: vercel(),
+  // Dev only: lets a quick tunnel (cloudflared) reach `pnpm dev`, so Yoco can call the webhook while testing.
+  vite: { server: { allowedHosts: ['.trycloudflare.com'] } },
   env: {
     schema: {
       ADMIN_TOKEN: secret(),

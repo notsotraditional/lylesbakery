@@ -5,6 +5,7 @@ import { esc, send, site } from '../../lib/util.js';
 import { verifySignature } from '../../lib/yoco.js';
 import { sendMail, wrap } from '../../lib/mail.js';
 import { env } from '../../lib/env.js';
+import { webhookEvent, paymentPayload } from '../../shared/contracts/yoco.js';
 
 export const prerender = false;
 
@@ -20,7 +21,7 @@ async function emails(o, remaining) {
     o.status === 'paid' ? sendMail({
       to: o.email,
       subject: `Your Lyle's order ${o.ref}`,
-      html: wrap(`<p style="font-size:16px;line-height:1.6">Hi ${esc(o.name.split(' ')[0])}, thank you for your order!</p>${lines}<p style="font-size:15px;line-height:1.6">${esc(site.afterOrderNote)}</p>${o.method === 'collection' ? `<p style="font-size:15px;line-height:1.6">${esc(site.collectionNote)}</p>` : ''}`),
+      html: wrap(`<p style="font-size:16px;line-height:1.6">Hi ${esc(o.name.split(' ')[0])}, thank you for your order!</p>${lines}<p style="font-size:15px;line-height:1.6">Your payment has been received and your order is confirmed.</p>${o.method === 'collection' ? `<p style="font-size:15px;line-height:1.6">${esc(site.collectionNote)}</p>` : ''}`),
     }) : null,
     env('OWNER_EMAIL') ? sendMail({
       to: env('OWNER_EMAIL'),
@@ -38,11 +39,17 @@ export async function POST({ request }) {
   const raw = Buffer.from(await request.arrayBuffer());
   if (!verifySignature(raw, Object.fromEntries(request.headers), secret)) return send(403, { error: 'bad_signature' });
 
-  let evt;
-  try { evt = JSON.parse(raw.toString('utf8')); } catch { return send(400, { error: 'bad_json' }); }
-  if (!evt || evt.type !== 'payment.succeeded' || !evt.payload) return send(200, { ok: true, ignored: true });
+  let json;
+  try { json = JSON.parse(raw.toString('utf8')); } catch { return send(400, { error: 'bad_json' }); }
+  const parsedEvt = webhookEvent.safeParse(json);
+  if (!parsedEvt.success) return send(400, { error: 'bad_event' });
+  const evt = parsedEvt.data;
+  if (evt.type !== 'payment.succeeded' || !evt.payload) return send(200, { ok: true, ignored: true });
 
-  const p = evt.payload;
+  // The event is signed, so a payload we cannot read means Yoco's format changed. Say so loudly instead of guessing.
+  const parsedPay = paymentPayload.safeParse(evt.payload);
+  if (!parsedPay.success) { console.error('webhook_bad_payload', evt.id, parsedPay.error.issues); return send(400, { error: 'bad_payload' }); }
+  const p = parsedPay.data;
   const md = p.metadata || {};
   let claimed = null;
   try {
@@ -71,6 +78,7 @@ export async function POST({ request }) {
 
     const order = { ...hold.order, status, note, paymentId: p.id, paidAt: new Date().toISOString(), paidAmount: p.amount, mode: p.mode };
     await cmd('RPUSH', `orders:${hold.batchId}`, order);
+    await cmd('SET', 'order:' + ref, order, 'EX', 2592000); // so the customer can look it up (order-status)
     await emails(order, (await getBatch()).remaining);
     return send(200, { ok: true, status });
   } catch (e) {
