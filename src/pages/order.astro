@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Your order – Lyle's Bakery</title>
+<meta name="theme-color" content="#D93A2B">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="hero">
+  <img src="/logo.svg" alt="Lyle's Bakery, est. 2026" width="490" height="450">
+</header>
+<main class="wrap">
+  <section class="card center" id="order">
+    <p class="eyebrow">Your order</p>
+    <h1 id="o-title"><span class="tilt">Checking&hellip;</span></h1>
+    <p class="lead" id="o-msg" aria-live="polite"></p>
+    <p id="o-detail"></p>
+    <p><a href="/">Back to the bakery</a></p>
+  </section>
+</main>
+<script is:inline>
+(function () {
+  var q = new URLSearchParams(location.search);
+  var ref = q.get('ref'), t = q.get('t');
+  var title = document.getElementById('o-title'), msg = document.getElementById('o-msg'), detail = document.getElementById('o-detail');
+  var heads = { awaiting_payment: 'Waiting for payment', paid: 'Order confirmed', needs_attention: 'We are checking your order', expired: 'Order expired', delivered: 'Delivered' };
+  function show(h, m) { title.textContent = h; msg.textContent = m || ''; }
+  if (!ref || !t) return show('Order not found', 'This link is incomplete.');
+  var tries = 0;
+  function load() {
+    fetch('/api/order-status?ref=' + encodeURIComponent(ref) + '&t=' + encodeURIComponent(t))
+      .then(function (r) { return r.json().then(function (j) { return { ok: r.ok, j: j }; }); })
+      .then(function (r) {
+        if (!r.ok) return show('Order not found', 'Check the link in your email.');
+        var o = r.j;
+        show(heads[o.status] || 'Your order', o.message);
+        var lines = [o.ref + ': ' + o.boxes + ' (' + o.donuts + ' donuts)', Object.keys(o.flavours).map(function (f) { return o.flavours[f] + ' ' + f; }).join(', '), 'Total R' + o.total, o.method === 'delivery' ? 'Delivery to ' + o.suburb : 'Collection'];
+        detail.textContent = lines.join(' · ');
+        // The payment confirmation can take a few seconds to arrive; keep checking while unpaid.
+        if (o.status === 'awaiting_payment' && tries++ < 40) setTimeout(load, 5000);
+      })
+      .catch(function () { show('Something went wrong', 'Please refresh in a moment.'); });
+  }
+  load();
+})();
+</script>
+</body>
+</html>

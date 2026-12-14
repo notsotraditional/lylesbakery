@@ -1,3 +1,6 @@
+import { parseOrder } from '../shared/contracts/order.js';
+import { parseWaitlist } from '../shared/contracts/waitlist.js';
+
 (() => {
   const $ = (s, r = document) => r.querySelector(s);
   const qs = new URLSearchParams(location.search);
@@ -150,21 +153,6 @@
   function formError(id, msg) { const el = $(id); el.textContent = msg; el.hidden = false; }
 
   /* ---------- order submit ---------- */
-  const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
-  function validateOrder(d) {
-    const e = {};
-    if (!d.size) e.size = 'Choose a box size.';
-    else if (pickedTotal() !== d.size * d.qty) e.flavours = `Choose exactly ${d.size * d.qty} donuts.`;
-    if (d.name.trim().length < 2) e.name = 'Please enter your name.';
-    if (!EMAIL.test(d.email.trim())) e.email = 'Please enter a valid email address.';
-    if (!d.method) e.method = 'Choose delivery or collection.';
-    if (d.method === 'delivery') {
-      if (d.street.trim().length < 3) e.street = 'Please enter your street address.';
-      if (!d.suburb) e.suburb = 'Please choose your suburb. We only deliver in Cape Town and its suburbs.';
-    }
-    return e;
-  }
-
   async function submitOrder(ev) {
     ev.preventDefault();
     const form = ev.target;
@@ -172,7 +160,7 @@
     const f = new FormData(form);
     const d = { size: selectedSize(), qty: Number(f.get('qty')) || 1, name: f.get('name') || '', email: f.get('email') || '', method: selectedMethod(),
       street: f.get('street') || '', complex: f.get('complex') || '', suburb: f.get('suburb') || '', instructions: f.get('instructions') || '', company: f.get('company') || '', flavours: { ...picks } };
-    const errs = validateOrder(d);
+    const errs = parseOrder(d).errors || {}; // same rules the server applies (shared/contracts/order.js)
     if (Object.keys(errs).length) { showErrors(form, errs); const k = Object.keys(errs)[0]; if (k === 'size' || k === 'method' || k === 'flavours') $('#err-' + k).scrollIntoView({ block: 'center' }); return; }
 
     const btn = $('#submit');
@@ -218,21 +206,13 @@
   }
 
   /* ---------- waitlist ---------- */
-  function normPhone(raw) {
-    const d = raw.replace(/[\s\-().]/g, '');
-    if (/^0\d{9}$/.test(d) || /^27\d{9}$/.test(d) || /^\+\d{8,15}$/.test(d)) return d;
-    return null;
-  }
   async function submitWait(ev) {
     ev.preventDefault();
     const form = ev.target;
     clearErrors(form);
     const f = new FormData(form);
     const email = (f.get('email') || '').trim(), phone = (f.get('phone') || '').trim();
-    const errs = {};
-    if (!email && !phone) errs.email = 'Please add your email, your WhatsApp number, or both.';
-    if (email && !EMAIL.test(email)) errs.email = 'That email address does not look right.';
-    if (phone && !normPhone(phone)) errs.phone = 'Please enter a valid WhatsApp number, e.g. 082 123 4567.';
+    const errs = parseWaitlist({ email, phone }).errors || {}; // same rules the server applies (shared/contracts/waitlist.js)
     if (Object.keys(errs).length) return showErrors(form, errs, 'w-');
     const btn = $('#wait-submit');
     btn.disabled = true; btn.textContent = 'Saving…';

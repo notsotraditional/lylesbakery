@@ -1,21 +1,20 @@
+import { z } from 'zod';
 import { cmd, getBatch } from '../../lib/redis.js';
-import { clean, EMAIL_RE, normPhone, readBody, send } from '../../lib/util.js';
+import { readBody, send } from '../../lib/util.js';
+import { parseWaitlist } from '../../shared/contracts/waitlist.js';
 
 export const prerender = false;
 
+// Honeypot: real people never fill this hidden field.
+const honeypot = z.object({ company: z.string().trim().min(1) });
+
 export async function POST({ request }) {
   const b = await readBody(request);
-  if (clean(b.company, 100)) return send(200, { ok: true });
+  if (honeypot.safeParse(b).success) return send(200, { ok: true });
 
-  const errors = {};
-  const rawEmail = clean(b.email, 254).toLowerCase();
-  const rawPhone = clean(b.phone, 30);
-  const email = rawEmail && EMAIL_RE.test(rawEmail) ? rawEmail : '';
-  const phone = rawPhone ? normPhone(rawPhone) : null;
-  if (rawEmail && !email) errors.email = 'That email address does not look right.';
-  if (rawPhone && !phone) errors.phone = 'Please enter a valid WhatsApp number, e.g. 082 123 4567.';
-  if (!rawEmail && !rawPhone) errors.email = 'Please add your email, your WhatsApp number, or both.';
-  if (Object.keys(errors).length) return send(422, { error: 'invalid', errors });
+  const v = parseWaitlist(b);
+  if (v.errors) return send(422, { error: 'invalid', errors: v.errors });
+  const { email, phone } = v.data;
 
   try {
     const keys = [email && 'e:' + email, phone && 'p:' + phone].filter(Boolean);
@@ -23,7 +22,7 @@ export async function POST({ request }) {
     for (const k of keys) fresh += Number(await cmd('SADD', 'waitlist:keys', k));
     if (fresh > 0) {
       const { cfg } = await getBatch();
-      await cmd('RPUSH', 'waitlist', { email, phone: phone || '', createdAt: new Date().toISOString(), afterBatch: cfg ? cfg.id : 0 });
+      await cmd('RPUSH', 'waitlist', { email, phone, createdAt: new Date().toISOString(), afterBatch: cfg ? cfg.id : 0 });
     }
     return send(200, { ok: true });
   } catch (e) {
