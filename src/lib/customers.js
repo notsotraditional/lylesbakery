@@ -1,7 +1,7 @@
 // The customers and orders tables. Server-side writes use the secret key; a customer's own reads use
 // their session, so row security applies, and are filtered by their user id as well.
 import { supabase } from './supabase.js';
-import { addContact, setContactSubscribed } from './mail.js';
+import { addContact, setContactSubscribed, sendSubscribedEvent } from './mail.js';
 
 const eq = (v) => 'eq.' + encodeURIComponent(v);
 const now = () => new Date().toISOString();
@@ -21,6 +21,7 @@ export async function ensureCustomer({ email, name = null, phone = null, subscri
 
 export async function signUpForAlerts({ email, phone }) {
   const existing = email ? await findByEmail(email) : await findByPhone(phone);
+  const newlySubscribed = !existing?.subscribed_at || !!existing.unsubscribed_at; // thank them once, not on repeats
   if (!existing) {
     if (!email) return admin('customers', { method: 'POST', body: { phone, subscribed_at: now() } });
     await ensureCustomer({ email, phone: phone || null, subscribed_at: now() });
@@ -33,6 +34,7 @@ export async function signUpForAlerts({ email, phone }) {
   if (!email) return;
   await toResend(() => addContact(email));
   if (existing?.unsubscribed_at) await toResend(() => setContactSubscribed(email, true));
+  if (newlySubscribed) await toResend(() => sendSubscribedEvent(email));
 }
 
 // Called when someone signs in to their account. Someone who opted out stays opted out.
@@ -78,10 +80,11 @@ export async function myAccount({ user, token }) {
 }
 
 export async function setSubscription({ user, token }, subscribed) {
-  await ensureCustomer({ email: user.email.toLowerCase() }); // a verified visitor may not have a record yet
+  const before = await ensureCustomer({ email: user.email.toLowerCase() }); // a verified visitor may not have a record yet
   const changes = subscribed ? { subscribed_at: now(), unsubscribed_at: null } : { unsubscribed_at: now() };
   await supabase(`/rest/v1/customers?auth_user_id=${eq(user.id)}`, { method: 'PATCH', body: changes, token });
   const email = user.email.toLowerCase();
   if (subscribed) await toResend(() => addContact(email));
   await toResend(() => setContactSubscribed(email, subscribed));
+  if (subscribed && (!before.subscribed_at || before.unsubscribed_at)) await toResend(() => sendSubscribedEvent(email));
 }

@@ -16,6 +16,7 @@ const userFor = (email, factors = []) => ({ id: 'u-' + email, email, factors, ap
 const userToken = (email, aal = 'aal1', factors = []) => { const t = jwt(email, aal); users.set(t, userFor(email, factors)); return t; };
 const db = { customers: [], orders: [] };
 const mail = [], log = [], contacts = [], kv = new Map();
+const events = [];
 let redisHits = 0, app;
 
 const match = (row, params) => [...params].every(([k, v]) => {
@@ -45,6 +46,7 @@ const stub = http.createServer((req, res) => {
     log.push({ method: req.method, path: url.pathname, query: url.search, key: req.headers.apikey, bearer });
     if (url.pathname === '/redis') return send(200, { result: redis(body) });
     if (url.pathname.startsWith('/contacts')) { contacts.push([req.method, decodeURIComponent(url.pathname), body]); return send(200, {}); }
+    if (url.pathname === '/events/send') { events.push(body); return send(202, {}); }
     if (url.pathname.startsWith('/emails')) { mail.push(...[body].flat()); return send(200, {}); }
     if (url.pathname === '/auth/v1/admin/generate_link') return req.headers.apikey === 'sb_secret_test' ? send(200, { email_otp: '123456' }) : send(401, {});
     if (url.pathname === '/auth/v1/verify') return body.token === '123456' ? send(200, { access_token: userToken(body.email), refresh_token: 'r', user: userFor(body.email) }) : send(403, {});
@@ -173,6 +175,7 @@ test('waitlist sign-up saves one customer and adds them to Resend', async () => 
   assert.equal((await call('/api/waitlist', { body: { email: 'w@example.test' } })).status, 200);
   assert.equal(db.customers.length, 1);
   assert.deepEqual(contacts.find((c) => c[1] === '/contacts' && c[2].email === 'w@example.test')[2], { email: 'w@example.test', segments: [{ id: 'seg1' }] });
+  assert.deepEqual(events.filter((e) => e.email === 'w@example.test'), [{ event: 'subscriber.created', email: 'w@example.test' }]);
 });
 
 test('a paid order is saved once, against a guest record that keeps existing details', async () => {
