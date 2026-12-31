@@ -32,7 +32,6 @@ export const adminAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('setOpen'), open: z.boolean({ error: 'Say whether orders should be open or closed.' }) }),
   z.object({ action: z.literal('setStock'), stock: stockGrid(STOCK_MSG) }),
   z.object({ action: z.literal('notify'), subject: text(120), message: text(600) }),
-  z.object({ action: z.literal('clearWaitlist') }),
 ], { error: 'Unknown action.' });
 
 // ?batch=3 on the dashboard. Anything else means "the current batch".

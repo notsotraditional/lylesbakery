@@ -5,6 +5,7 @@ import { esc, send, site } from '../../lib/util.js';
 import { verifySignature } from '../../lib/yoco.js';
 import { sendMail, wrap } from '../../lib/mail.js';
 import { env } from '../../lib/env.js';
+import { saveOrder } from '../../lib/customers.js';
 import { webhookEvent, paymentPayload } from '../../shared/contracts/yoco.js';
 
 export const prerender = false;
@@ -21,7 +22,7 @@ async function emails(o, remaining) {
     o.status === 'paid' ? sendMail({
       to: o.email,
       subject: `Your Lyle's order ${o.ref}`,
-      html: wrap(`<p style="font-size:16px;line-height:1.6">Hi ${esc(o.name.split(' ')[0])}, thank you for your order!</p>${lines}<p style="font-size:15px;line-height:1.6">Your payment has been received and your order is confirmed.</p>${o.method === 'collection' ? `<p style="font-size:15px;line-height:1.6">${esc(site.collectionNote)}</p>` : ''}`),
+      html: wrap(`<p style="font-size:16px;line-height:1.6">Hi ${esc(o.name.split(' ')[0])}, thank you for your order!</p>${lines}<p style="font-size:15px;line-height:1.6">Your payment has been received and your order is confirmed.</p>${o.method === 'collection' ? `<p style="font-size:15px;line-height:1.6">${esc(site.collectionNote)}</p>` : ''}${env('SITE_URL') ? `<p style="font-size:14px"><a href="${esc(env('SITE_URL').replace(/\/+$/, ''))}/account">Confirm your email to see all your orders</a></p>` : ''}`),
     }) : null,
     env('OWNER_EMAIL') ? sendMail({
       to: env('OWNER_EMAIL'),
@@ -79,6 +80,8 @@ export async function POST({ request }) {
     const order = { ...hold.order, status, note, paymentId: p.id, paidAt: new Date().toISOString(), paidAmount: p.amount, mode: p.mode };
     await cmd('RPUSH', `orders:${hold.batchId}`, order);
     await cmd('SET', 'order:' + ref, order, 'EX', 2592000); // so the customer can look it up (order-status)
+    // The order is already recorded above, so a database problem is logged and must not make Yoco retry.
+    await saveOrder(order).catch((e) => console.error('order_save_failed', ref, e.message));
     await emails(order, (await getBatch()).remaining);
     return send(200, { ok: true, status });
   } catch (e) {
