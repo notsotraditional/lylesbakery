@@ -158,6 +158,7 @@ test("a customer sees only their own orders and cannot change another's alerts",
   await call('/api/account', { token, body: { subscribed: false, id: 'b', email: 'b@example.test' } });
   assert.ok(db.customers.find((c) => c.id === 'a').unsubscribed_at);
   assert.equal(db.customers.find((c) => c.id === 'b').unsubscribed_at, null);
+  assert.deepEqual(contacts.at(-1), ['PATCH', '/contacts/a@example.test', { unsubscribed: true }]);
 });
 
 test('changes from another website are refused', async () => {
@@ -166,18 +167,12 @@ test('changes from another website are refused', async () => {
   assert.equal((await call('/api/admin', { token: userToken('boss@example.test', 'aal2'), body: { action: 'setOpen', open: true }, headers })).status, 403);
 });
 
-test('waitlist sign-up and unsubscribe link', async () => {
+test('waitlist sign-up saves one customer and adds them to Resend', async () => {
   db.customers.length = 0;
   assert.equal((await call('/api/waitlist', { body: { email: 'w@example.test' } })).status, 200);
   assert.equal((await call('/api/waitlist', { body: { email: 'w@example.test' } })).status, 200);
   assert.equal(db.customers.length, 1);
   assert.deepEqual(contacts.find((c) => c[1] === '/contacts' && c[2].email === 'w@example.test')[2], { email: 'w@example.test', segments: [{ id: 'seg1' }] });
-  db.customers.push({ id: 'out', email: 'out@example.test', subscribed_at: 'y', unsubscribed_at: 'y', unsubscribe_token: crypto.randomUUID() });
-  const token = db.customers[0].unsubscribe_token;
-  assert.equal((await call('/api/unsubscribe', { body: { token: 'nope' } })).status, 422);
-  assert.equal((await call('/api/unsubscribe', { body: { token } })).status, 200);
-  assert.ok(db.customers[0].unsubscribed_at);
-  assert.deepEqual(contacts.at(-1), ['PATCH', '/contacts/w@example.test', { unsubscribed: true }]);
 });
 
 test('a paid order is saved once, against a guest record that keeps existing details', async () => {
