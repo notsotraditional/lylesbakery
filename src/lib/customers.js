@@ -68,11 +68,6 @@ async function allRows(query) {
 }
 
 export const listCustomers = () => allRows('customers?select=email,phone,name,email_verified_at,subscribed_at,unsubscribed_at,created_at&order=created_at.desc');
-export async function unsubscribeByToken(token) {
-  const rows = await admin(`customers?unsubscribe_token=${eq(token)}&select=email`, { method: 'PATCH', body: { unsubscribed_at: now() }, prefer: 'return=representation' });
-  for (const { email } of rows) if (email) await toResend(() => setContactSubscribed(email, false));
-}
-
 export async function myAccount({ user, token }) {
   const own = (path) => supabase('/rest/v1/' + path, { token });
   const profile = (await own(`customers?auth_user_id=${eq(user.id)}&select=id,name,subscribed_at,unsubscribed_at`))[0];

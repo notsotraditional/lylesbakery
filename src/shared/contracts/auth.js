@@ -13,4 +13,3 @@ export const mfaAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('verify'), factorId: z.uuid(), code: digits(6, 6) }),
 ]);
 export const preferences = z.object({ subscribed: z.boolean() });
-export const unsubscribeRequest = z.object({ token: z.uuid() });
