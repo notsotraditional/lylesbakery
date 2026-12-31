@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { cmd, getBatch } from '../../lib/redis.js';
 import { readBody, send } from '../../lib/util.js';
+import { addWaitlistContact } from '../../lib/mail.js';
 import { parseWaitlist } from '../../shared/contracts/waitlist.js';
 
 export const prerender = false;
@@ -24,6 +25,8 @@ export async function POST({ request }) {
       const { cfg } = await getBatch();
       await cmd('RPUSH', 'waitlist', { email, phone, createdAt: new Date().toISOString(), afterBatch: cfg ? cfg.id : 0 });
     }
+    // The sign-up is already saved, so a Resend problem is logged and does not fail it.
+    if (email) await addWaitlistContact(email).catch((e) => console.error('waitlist_contact_failed', e));
     return send(200, { ok: true });
   } catch (e) {
     console.error('waitlist_failed', e);
