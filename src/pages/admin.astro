@@ -1,3 +1,6 @@
+---
+import SignIn from '../components/SignIn.astro';
+---
 <!doctype html>
 <html lang="en-ZA">
 <head>
@@ -12,17 +15,13 @@
 <main class="wrap" style="padding-top:28px">
   <h1>Lyle's admin</h1>
 
-  <form id="login" class="card">
-    <label class="f"><span>Password</span><input type="password" id="token" autocomplete="current-password" style="width:100%;font:500 18px Oswald;border:2.5px solid var(--red);border-radius:12px;padding:12px 14px;background:#FFFDF8"></label>
-    <p class="form-err" id="login-err" hidden></p>
-    <button class="btn" type="submit">Sign in</button>
-  </form>
+  <SignIn />
 
   <div id="dash" hidden>
     <div class="card">
       <p class="eyebrow">Current batch</p>
       <p style="margin:0 0 4px"><strong id="b-label" style="font-size:24px;color:var(--red)">–</strong> <span class="pill" id="b-state">–</span></p>
-      <p style="margin:0 0 14px"><b id="b-rem">0</b> donuts left &middot; <b id="b-orders">0</b> paid orders &middot; <b id="b-pending">0</b> being paid for &middot; <b id="b-waitlist">0</b> on waitlist</p>
+      <p style="margin:0 0 14px"><b id="b-rem">0</b> donuts left &middot; <b id="b-orders">0</b> paid orders &middot; <b id="b-pending">0</b> being paid for &middot; <b id="b-waitlist">0</b> subscribers</p>
       <div class="btns">
         <button class="btn small ghost" id="toggle-open"></button>
         <button class="btn small ghost" id="refresh">Refresh</button>
@@ -53,29 +52,32 @@
     </div>
 
     <div class="card">
-      <h2 class="sec">Waitlist</h2>
-      <div class="scroll"><table><thead><tr><th>Email</th><th>WhatsApp</th><th>Signed up</th></tr></thead><tbody id="wait"></tbody></table></div>
-      <p id="no-wait" class="note" hidden>Nobody on the waitlist.</p>
+      <h2 class="sec">Customers</h2>
+      <div class="scroll"><table><thead><tr><th>Email</th><th>WhatsApp</th><th>Alerts</th><th>Added</th></tr></thead><tbody id="wait"></tbody></table></div>
+      <p id="no-wait" class="note" hidden>No customers yet.</p>
       <div class="btns">
         <button class="btn small ghost" id="copy-wa">Copy WhatsApp numbers</button>
         <button class="btn small ghost" id="csv-wait">Download CSV</button>
         <button class="btn small ghost" id="notify">Email everyone</button>
-        <button class="btn small ghost" id="clear-wait">Clear list</button>
       </div>
-      <p class="note" style="margin-top:14px">After you open a new batch, use <b>Email everyone</b> to alert the list, and <b>Copy WhatsApp numbers</b> to message them yourself. Clear the list once you're done so people only get one alert per batch.</p>
+      <p class="note" style="margin-top:14px">After you open a new batch, use <b>Email everyone</b> to alert subscribers, and <b>Copy WhatsApp numbers</b> to message them yourself.</p>
     </div>
+    <p><button class="btn small ghost" id="signout" type="button">Sign out</button></p>
     <p class="form-err" id="dash-err" hidden></p>
   </div>
 </main>
-<script is:inline>
-(() => {
+<script>
+  import { initSignIn } from '../scripts/signin.js';
   const $ = (s) => document.querySelector(s);
-  let token = sessionStorage.getItem('lyles-admin') || '', data = null;
+  let data = null;
+  const signin = initSignIn({ admin: true, onDone: load });
+  const active = (c) => c.subscribed_at && !c.unsubscribed_at;
+  const numbers = () => data.customers.filter((c) => active(c) && c.phone).map((c) => c.phone).join('\n');
   const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const when = (iso) => new Date(iso).toLocaleString('en-ZA', { timeZone: 'Africa/Johannesburg', dateStyle: 'medium', timeStyle: 'short' });
 
   async function call(method, body) {
-    const r = await fetch('/api/admin', { method, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
+    const r = await fetch('/api/admin', { method, headers: { 'Content-Type': 'application/json' }, body: body ? JSON.stringify(body) : undefined });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw Object.assign(new Error(j.error || 'Error'), { status: r.status });
     return j;
@@ -96,15 +98,15 @@
     $('#stock-grid').innerHTML = stock.map(([f, n]) => field(f, n)).join('');
     $('#b-orders').textContent = d.orders.length;
     $('#b-pending').textContent = d.pending || 0;
-    $('#b-waitlist').textContent = d.waitlist.length;
+    $('#b-waitlist').textContent = d.customers.filter(active).length;
     $('#toggle-open').textContent = b && b.open ? 'Close orders' : 'Reopen orders';
     $('#toggle-open').hidden = !b;
     $('#orders').innerHTML = d.orders.slice().reverse().map((o) => `<tr><td><b>${esc(o.ref)}</b></td><td>${esc(o.name)}</td><td>${o.qty} × ${o.size}-box</td><td>${esc(mix(o))}</td>
       <td>${o.method === 'delivery' ? 'Delivery<br><small>' + esc([o.address.street, o.address.complex, o.address.suburb].filter(Boolean).join(', ')) + (o.address.instructions ? '<br>Note: ' + esc(o.address.instructions) : '') + '</small>' : 'Collection'}</td>
       <td>${esc(o.email)}</td><td>${o.status === 'review' ? '<b>CHECK</b><br><small>' + esc(o.note) + '</small>' : 'Paid'}</td><td>${when(o.paidAt || o.createdAt)}</td></tr>`).join('');
     $('#no-orders').hidden = d.orders.length > 0;
-    $('#wait').innerHTML = d.waitlist.map((w) => `<tr><td>${esc(w.email) || '–'}</td><td>${esc(w.phone) || '–'}</td><td>${when(w.createdAt)}</td></tr>`).join('');
-    $('#no-wait').hidden = d.waitlist.length > 0;
+    $('#wait').innerHTML = d.customers.map((c) => `<tr><td>${esc(c.email) || '–'}</td><td>${esc(c.phone) || '–'}</td><td>${active(c) ? 'Yes' : 'No'}</td><td>${when(c.created_at)}</td></tr>`).join('');
+    $('#no-wait').hidden = d.customers.length > 0;
   }
 
   const field = (f, n) => `<label class="f"><span>${esc(f)}</span><input type="text" inputmode="numeric" data-flavour="${esc(f)}" value="${n}"></label>`;
@@ -120,32 +122,32 @@
   async function load() {
     try {
       render(await call('GET'));
-      $('#login').hidden = true; $('#dash').hidden = false;
+      $('#dash').hidden = false;
     } catch (e) {
-      $('#dash').hidden = true; $('#login').hidden = false;
-      const le = $('#login-err'); le.textContent = e.status === 401 ? 'Wrong password.' : e.message; le.hidden = false;
-      sessionStorage.removeItem('lyles-admin');
+      $('#dash').hidden = true;
+      if (e.status === 401) return signin.email();
+      if (e.message === 'mfa_required') return signin.authenticator();
+      signin.email();
+      signin.fail(e.message);
     }
   }
   async function act(body, okMsg) {
     err('');
     try { const r = await call('POST', body); render(r); if (okMsg) alert(okMsg(r)); } catch (e) { err(e.message); }
   }
-  const csv = (rows) => rows.map((r) => r.map((c) => '"' + String(c ?? '').replace(/"/g, '""') + '"').join(',')).join('\n');
+  const csv = (rows) => rows.map((r) => r.map((c) => '"' + String(c ?? '').replace(/^(?=[=@\t\r]|[+-](?!\d+$))/, "'").replace(/"/g, '""') + '"').join(',')).join('\n');
   function download(name, text) { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([text], { type: 'text/csv' })); a.download = name; a.click(); }
 
-  $('#login').addEventListener('submit', (e) => { e.preventDefault(); token = $('#token').value; sessionStorage.setItem('lyles-admin', token); load(); });
+  $('#signout').onclick = async () => { await fetch('/api/auth/signout', { method: 'POST' }); location.reload(); };
   $('#refresh').onclick = load;
   $('#toggle-open').onclick = () => act({ action: 'setOpen', open: !(data.batch && data.batch.open) });
   $('#stock-form').addEventListener('submit', (e) => { e.preventDefault(); act({ action: 'setStock', stock: readGrid('#stock-grid') }); });
   $('#open-form').addEventListener('submit', (e) => { e.preventDefault(); if (data.batch && data.batch.open && !confirm('This replaces the current batch and its stock. Open a new batch?')) return; act({ action: 'open', label: $('#o-label').value, flavours: readGrid('#o-flavours') }); });
-  $('#notify').onclick = () => { if (confirm('Email everyone on the waitlist that a new batch is open?')) act({ action: 'notify' }, (r) => `Emailed ${r.emailed} people.`); };
-  $('#clear-wait').onclick = () => { if (confirm('Clear the whole waitlist? This cannot be undone.')) act({ action: 'clearWaitlist' }); };
-  $('#copy-wa').onclick = async () => { const n = data.waitlist.map((w) => w.phone).filter(Boolean).join('\n'); try { await navigator.clipboard.writeText(n); alert(`Copied ${n ? n.split('\n').length : 0} numbers.`); } catch { prompt('Copy these numbers:', n.replace(/\n/g, ', ')); } };
-  $('#csv-wait').onclick = () => download('lyles-waitlist.csv', csv([['Email', 'WhatsApp', 'Signed up'], ...data.waitlist.map((w) => [w.email, w.phone, w.createdAt])]));
+  $('#notify').onclick = () => { if (confirm('Email all subscribers that a new batch is open?')) act({ action: 'notify' }, (r) => `Emailed ${r.emailed} people.`); };
+  $('#copy-wa').onclick = async () => { const n = numbers(); try { await navigator.clipboard.writeText(n); alert(`Copied ${n ? n.split('\n').length : 0} numbers.`); } catch { prompt('Copy these numbers:', n.replace(/\n/g, ', ')); } };
+  $('#csv-wait').onclick = () => download('lyles-customers.csv', csv([['Email', 'WhatsApp', 'Name', 'Alerts', 'Added'], ...data.customers.map((c) => [c.email, c.phone, c.name, active(c) ? 'yes' : 'no', c.created_at])]));
   $('#csv-orders').onclick = () => download('lyles-orders.csv', csv([['Ref', 'Name', 'Email', 'Box', 'Qty', 'Donuts', 'Flavours', 'Status', 'Paid (R)', 'Payment id', 'Method', 'Street', 'Complex', 'Suburb', 'Notes', 'Total', 'Placed'], ...data.orders.map((o) => [o.ref, o.name, o.email, o.size, o.qty, o.donuts, mix(o), o.status, o.paidAmount != null ? o.paidAmount / 100 : '', o.paymentId, o.method, o.address && o.address.street, o.address && o.address.complex, o.address && o.address.suburb, o.address && o.address.instructions, o.total, o.createdAt])]));
-  if (token) load();
-})();
+  load();
 </script>
 </body>
 </html>

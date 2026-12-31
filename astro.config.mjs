@@ -12,13 +12,14 @@ export default defineConfig({
   vite: { server: { allowedHosts: ['.trycloudflare.com'] } },
   env: {
     schema: {
-      ADMIN_TOKEN: secret(),
+      SUPABASE_URL: secret(),
+      SUPABASE_PUBLISHABLE_KEY: secret(),
+      SUPABASE_SECRET_KEY: secret(),
       OWNER_EMAIL: secret(),
       SITE_URL: secret(),
       FROM_EMAIL: secret(),
       RESEND_API_KEY: secret(),
-      RESEND_CONTACTS_API_KEY: secret(),
-      RESEND_WAITLIST_SEGMENT_ID: secret(),
+      RESEND_API_BASE: secret(),
       YOCO_SECRET_KEY: secret(),
       YOCO_WEBHOOK_SECRET: secret(),
       YOCO_API_BASE: secret(),

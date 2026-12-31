@@ -1,0 +1,77 @@
+---
+import SignIn from '../components/SignIn.astro';
+---
+<!doctype html>
+<html lang="en-ZA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>My orders – Lyle's Bakery</title>
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<header class="hero"><img src="/logo.svg" alt="Lyle's Bakery, est. 2026" width="490" height="450"></header>
+<main class="wrap">
+  <h1 class="sec center">My orders</h1>
+  <SignIn />
+  <section id="account" hidden>
+    <div class="card center">
+      <p>Signed in as <b id="who"></b></p>
+      <p id="alerts-state"></p>
+      <button class="btn" type="button" id="alerts"></button>
+      <p><button type="button" id="signout" class="btn" style="margin-top:12px">Sign out</button></p>
+    </div>
+    <div id="orders"></div>
+  </section>
+  <p class="form-err" id="page-err" role="alert" hidden></p>
+  <p class="center"><a href="/">Back to the bakery</a></p>
+</main>
+<script>
+  import { api, initSignIn } from '../scripts/signin.js';
+  const $ = (s) => document.querySelector(s);
+  let subscribed = false;
+  const signin = initSignIn({ onDone: load });
+  const fail = (m) => { $('#page-err').textContent = m || ''; $('#page-err').hidden = !m; };
+  const line = (tag, text) => Object.assign(document.createElement(tag), { textContent: text });
+
+  function render(d) {
+    subscribed = d.subscribed;
+    $('#account').hidden = false;
+    $('#who').textContent = d.email;
+    $('#alerts-state').textContent = d.subscribed ? "You'll get an email when a new batch opens." : "You're not getting new batch alerts.";
+    $('#alerts').textContent = d.subscribed ? 'Unsubscribe' : 'Alert me';
+    const cards = d.orders.map((o) => {
+      const card = document.createElement('div');
+      card.className = 'card';
+      const status = o.fulfilment === 'delivered' ? 'Delivered' : o.status === 'paid' ? 'Paid' : 'Being checked';
+      card.append(
+        line('p', `${o.ref} · ${new Date(o.created_at).toLocaleDateString('en-ZA', { dateStyle: 'medium' })} · ${status}`),
+        line('p', `${o.qty} × ${o.size}-box · ${Object.entries(o.flavours).map(([f, n]) => `${n} ${f}`).join(', ')}`),
+        line('p', `R${o.total_cents / 100} · ${o.method === 'delivery' ? 'Delivery' : 'Collection'}`),
+      );
+      return card;
+    });
+    $('#orders').replaceChildren(...(cards.length ? cards : [line('p', 'No orders yet.')]));
+  }
+
+  async function load() {
+    fail('');
+    try {
+      const r = await api('/api/account');
+      if (r.status === 401) { $('#account').hidden = true; return signin.email(); }
+      if (!r.ok) return fail("We couldn't load your orders. Please try again shortly.");
+      render(r.data);
+    } catch { fail("We couldn't reach the server."); }
+  }
+  $('#alerts').addEventListener('click', async () => {
+    const r = await api('/api/account', { subscribed: !subscribed });
+    if (!r.ok) return fail("That didn't save. Please try again.");
+    render(r.data);
+  });
+  $('#signout').addEventListener('click', async () => { await api('/api/auth/signout', {}); location.reload(); });
+  load();
+</script>
+</body>
+</html>

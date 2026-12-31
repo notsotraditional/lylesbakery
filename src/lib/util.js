@@ -10,3 +10,10 @@ export async function readBody(request) {
 
 export const send = (status, obj) =>
   new Response(JSON.stringify(obj), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+
+// Cookies travel with requests from any site, so a change must come from our own pages.
+export function sameOrigin(request) {
+  const origin = request.headers.get('origin');
+  if (!origin) return true;
+  try { return new URL(origin).host === request.headers.get('host'); } catch { return false; }
+}

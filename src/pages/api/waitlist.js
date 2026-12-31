@@ -1,7 +1,7 @@
 import { z } from 'zod';
-import { cmd, getBatch } from '../../lib/redis.js';
 import { readBody, send } from '../../lib/util.js';
-import { addWaitlistContact } from '../../lib/mail.js';
+import { signUpForAlerts } from '../../lib/customers.js';
+import { allow, clientIp } from '../../lib/ratelimit.js';
 import { parseWaitlist } from '../../shared/contracts/waitlist.js';
 
 export const prerender = false;
@@ -18,18 +18,11 @@ export async function POST({ request }) {
   const { email, phone } = v.data;
 
   try {
-    const keys = [email && 'e:' + email, phone && 'p:' + phone].filter(Boolean);
-    let fresh = 0;
-    for (const k of keys) fresh += Number(await cmd('SADD', 'waitlist:keys', k));
-    if (fresh > 0) {
-      const { cfg } = await getBatch();
-      await cmd('RPUSH', 'waitlist', { email, phone, createdAt: new Date().toISOString(), afterBatch: cfg ? cfg.id : 0 });
-    }
-    // The sign-up is already saved, so a Resend problem is logged and does not fail it.
-    if (email) await addWaitlistContact(email).catch((e) => console.error('waitlist_contact_failed', e));
+    if (!(await allow('waitlist:' + clientIp(request), 10, 3600))) return send(429, { error: 'too_many' });
+    await signUpForAlerts({ email, phone });
     return send(200, { ok: true });
   } catch (e) {
-    console.error('waitlist_failed', e);
+    console.error('waitlist_failed', e.message);
     return send(500, { error: 'server_error' });
   }
 }

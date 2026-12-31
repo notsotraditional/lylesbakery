@@ -6,37 +6,13 @@ const FROM = () => env('FROM_EMAIL') || "Lyle's Bakery <onboarding@resend.dev>";
 async function resend(path, payload) {
   const key = env('RESEND_API_KEY');
   if (!key) return { skipped: true };
-  const r = await fetch('https://api.resend.com' + path, {
+  const r = await fetch((env('RESEND_API_BASE') || 'https://api.resend.com') + path, {
     method: 'POST',
     headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
   if (!r.ok) throw new Error(`resend_${r.status}`);
   return r.json().catch(() => ({}));
-}
-
-// Adds a waitlist email to the Resend segment. Needs a "Full access" key: a sending-only key is refused.
-export async function addWaitlistContact(email) {
-  const key = env('RESEND_CONTACTS_API_KEY');
-  const segment = env('RESEND_WAITLIST_SEGMENT_ID');
-  if (!key || !segment) return { skipped: true };
-  const post = async (path, payload) => {
-    const r = await fetch('https://api.resend.com' + path, {
-      method: 'POST',
-      headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
-      body: payload && JSON.stringify(payload),
-      signal: AbortSignal.timeout(5000), // the customer is waiting on this
-    });
-    if (!r.ok) throw new Error(`resend_${r.status}`);
-  };
-  // `unsubscribed` is left out on purpose, so signing up again never overrides an opt-out.
-  try {
-    await post('/contacts', { email, segments: [{ id: segment }] });
-  } catch (e) {
-    console.warn('waitlist_contact_create_failed', e.message); // may already exist: the next call settles it
-  }
-  await post(`/contacts/${encodeURIComponent(email)}/segments/${encodeURIComponent(segment)}`);
-  return { added: true };
 }
 
 export const sendMail = ({ to, subject, html }) => resend('/emails', { from: FROM(), to: [].concat(to), subject, html });

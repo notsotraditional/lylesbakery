@@ -71,7 +71,7 @@ test('phone numbers: SA local, SA international and other + numbers', () => {
 test('admin: each action is checked, unknown ones are refused', () => {
   assert.equal(parseAdminAction({ action: 'nope' }).error, 'Unknown action.');
   assert.equal(parseAdminAction(null).error, 'Unknown action.');
-  assert.deepEqual(parseAdminAction({ action: 'clearWaitlist' }).data, { action: 'clearWaitlist' });
+  assert.deepEqual(parseAdminAction({ action: 'notify' }).data, { action: 'notify', subject: '', message: '' });
   assert.equal(parseAdminAction({ action: 'setOpen', open: 'yes' }).data, undefined);
   assert.equal(parseAdminAction({ action: 'setOpen', open: true }).data.open, true);
 });
