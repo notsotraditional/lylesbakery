@@ -42,6 +42,9 @@ export async function addContact(email) {
 
 export const setContactSubscribed = (email, subscribed) => contacts('PATCH', `/contacts/${encodeURIComponent(email)}`, { unsubscribed: !subscribed });
 
+// Starts the "Subscriber thank-you" automation in Resend, which sends the email.
+export const sendSubscribedEvent = (email) => contacts('POST', '/events/send', { event: 'subscriber.created', email });
+
 export const sendMail = ({ to, subject, html }) => resend('/emails', { from: FROM(), to: [].concat(to), subject, html });
 
 export const wrap = (inner) => `<div style="background:#F2EEE3;padding:28px 16px;font-family:Arial,Helvetica,sans-serif;color:#A82A1E">
