@@ -106,7 +106,7 @@ before(async () => {
 after(() => { try { process.kill(-app.pid); } catch (e) { console.error(e.message); } stub.close(); });
 
 test('unauthenticated requests are rejected', async () => {
-  for (const [path, opts] of [['/api/account'], ['/api/account', { body: { subscribed: false } }], ['/api/admin'], ['/api/admin', { body: { action: 'notify' } }], ['/api/admin-mfa'], ['/api/admin-mfa', { body: { action: 'enroll' } }]]) {
+  for (const [path, opts] of [['/api/account'], ['/api/account', { body: { subscribed: false } }], ['/api/admin'], ['/api/admin', { body: { action: 'setOpen', open: true } }], ['/api/admin-mfa'], ['/api/admin-mfa', { body: { action: 'enroll' } }]]) {
     assert.equal((await call(path, opts)).status, 401, path);
     assert.equal((await call(path, { ...opts, token: 'x.e30.forged' })).status, 401, path + ' forged');
   }
@@ -115,7 +115,7 @@ test('unauthenticated requests are rejected', async () => {
 test('a customer cannot use the admin, and the admin needs the authenticator', async () => {
   const customer = userToken('cust@example.test', 'aal2');
   for (const path of ['/api/admin', '/api/admin-mfa']) assert.equal((await call(path, { token: customer })).status, 403, path);
-  assert.equal((await call('/api/admin', { token: customer, body: { action: 'notify' } })).status, 403);
+  assert.equal((await call('/api/admin', { token: customer, body: { action: 'setOpen', open: true } })).status, 403);
   const emailOnly = userToken('boss@example.test', 'aal1');
   const r = await call('/api/admin', { token: emailOnly });
   assert.deepEqual([r.status, r.data.error], [403, 'mfa_required']);
@@ -166,18 +166,14 @@ test('changes from another website are refused', async () => {
   assert.equal((await call('/api/admin', { token: userToken('boss@example.test', 'aal2'), body: { action: 'setOpen', open: true }, headers })).status, 403);
 });
 
-test('waitlist, alert email and unsubscribe link', async () => {
+test('waitlist sign-up and unsubscribe link', async () => {
   db.customers.length = 0;
   assert.equal((await call('/api/waitlist', { body: { email: 'w@example.test' } })).status, 200);
   assert.equal((await call('/api/waitlist', { body: { email: 'w@example.test' } })).status, 200);
   assert.equal(db.customers.length, 1);
   assert.deepEqual(contacts.find((c) => c[1] === '/contacts' && c[2].email === 'w@example.test')[2], { email: 'w@example.test', segments: [{ id: 'seg1' }] });
   db.customers.push({ id: 'out', email: 'out@example.test', subscribed_at: 'y', unsubscribed_at: 'y', unsubscribe_token: crypto.randomUUID() });
-  mail.length = 0;
-  const admin = userToken('boss@example.test', 'aal2');
-  const sent = await call('/api/admin', { token: admin, body: { action: 'notify' } });
-  assert.deepEqual([sent.status, sent.data.emailed, mail.map((m) => m.to).flat()], [200, 1, ['w@example.test']]);
-  const token = mail[0].html.match(/unsubscribe\?token=([0-9a-f-]{36})/)[1];
+  const token = db.customers[0].unsubscribe_token;
   assert.equal((await call('/api/unsubscribe', { body: { token: 'nope' } })).status, 422);
   assert.equal((await call('/api/unsubscribe', { body: { token } })).status, 200);
   assert.ok(db.customers[0].unsubscribed_at);

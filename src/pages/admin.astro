@@ -58,9 +58,8 @@ import SignIn from '../components/SignIn.astro';
       <div class="btns">
         <button class="btn small ghost" id="copy-wa">Copy WhatsApp numbers</button>
         <button class="btn small ghost" id="csv-wait">Download CSV</button>
-        <button class="btn small ghost" id="notify">Email everyone</button>
       </div>
-      <p class="note" style="margin-top:14px">After you open a new batch, use <b>Email everyone</b> to alert subscribers, and <b>Copy WhatsApp numbers</b> to message them yourself.</p>
+      <p class="note" style="margin-top:14px">After you open a new batch, use <b>Copy WhatsApp numbers</b> to message customers yourself.</p>
     </div>
     <p><button class="btn small ghost" id="signout" type="button">Sign out</button></p>
     <p class="form-err" id="dash-err" hidden></p>
@@ -143,7 +142,6 @@ import SignIn from '../components/SignIn.astro';
   $('#toggle-open').onclick = () => act({ action: 'setOpen', open: !(data.batch && data.batch.open) });
   $('#stock-form').addEventListener('submit', (e) => { e.preventDefault(); act({ action: 'setStock', stock: readGrid('#stock-grid') }); });
   $('#open-form').addEventListener('submit', (e) => { e.preventDefault(); if (data.batch && data.batch.open && !confirm('This replaces the current batch and its stock. Open a new batch?')) return; act({ action: 'open', label: $('#o-label').value, flavours: readGrid('#o-flavours') }); });
-  $('#notify').onclick = () => { if (confirm('Email all subscribers that a new batch is open?')) act({ action: 'notify' }, (r) => `Emailed ${r.emailed} people.`); };
   $('#copy-wa').onclick = async () => { const n = numbers(); try { await navigator.clipboard.writeText(n); alert(`Copied ${n ? n.split('\n').length : 0} numbers.`); } catch { prompt('Copy these numbers:', n.replace(/\n/g, ', ')); } };
   $('#csv-wait').onclick = () => download('lyles-customers.csv', csv([['Email', 'WhatsApp', 'Name', 'Alerts', 'Added'], ...data.customers.map((c) => [c.email, c.phone, c.name, active(c) ? 'yes' : 'no', c.created_at])]));
   $('#csv-orders').onclick = () => download('lyles-orders.csv', csv([['Ref', 'Name', 'Email', 'Box', 'Qty', 'Donuts', 'Flavours', 'Status', 'Paid (R)', 'Payment id', 'Method', 'Street', 'Complex', 'Suburb', 'Notes', 'Total', 'Placed'], ...data.orders.map((o) => [o.ref, o.name, o.email, o.size, o.qty, o.donuts, mix(o), o.status, o.paidAmount != null ? o.paidAmount / 100 : '', o.paymentId, o.method, o.address && o.address.street, o.address && o.address.complex, o.address && o.address.suburb, o.address && o.address.instructions, o.total, o.createdAt])]));

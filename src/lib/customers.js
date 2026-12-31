@@ -68,7 +68,6 @@ async function allRows(query) {
 }
 
 export const listCustomers = () => allRows('customers?select=email,phone,name,email_verified_at,subscribed_at,unsubscribed_at,created_at&order=created_at.desc');
-export const listSubscribers = () => allRows('customers?select=email,unsubscribe_token&subscribed_at=not.is.null&unsubscribed_at=is.null&email=not.is.null&order=created_at.asc');
 export async function unsubscribeByToken(token) {
   const rows = await admin(`customers?unsubscribe_token=${eq(token)}&select=email`, { method: 'PATCH', body: { unsubscribed_at: now() }, prefer: 'return=representation' });
   for (const { email } of rows) if (email) await toResend(() => setContactSubscribed(email, false));

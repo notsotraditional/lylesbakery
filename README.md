@@ -52,7 +52,7 @@ If someone pays after their hold expired and the donuts have since sold, the ord
 - Preview each state: `/?demo=open` and `/?demo=soldout`.
 
 ## Customers and alerts
-Customers and paid orders are stored in Supabase (`supabase/migrations`). Customers sign in at `/account` with an emailed code to see their orders and switch alerts on or off. In `/admin`: open the new batch, then **Email everyone** to alert subscribers (each email has an unsubscribe link). For WhatsApp, **Copy WhatsApp numbers**.
+Customers and paid orders are stored in Supabase (`supabase/migrations`). Customers sign in at `/account` with an emailed code to see their orders and switch alerts on or off. Alert sign-ups and new accounts are also added to Resend, which sends the alert emails. For WhatsApp, use **Copy WhatsApp numbers** in `/admin`.
 
 Redis still holds stock, payment holds and the admin's per-batch order list.
 
