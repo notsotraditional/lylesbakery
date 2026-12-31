@@ -71,7 +71,7 @@ test('phone numbers: SA local, SA international and other + numbers', () => {
 test('admin: each action is checked, unknown ones are refused', () => {
   assert.equal(parseAdminAction({ action: 'nope' }).error, 'Unknown action.');
   assert.equal(parseAdminAction(null).error, 'Unknown action.');
-  assert.deepEqual(parseAdminAction({ action: 'notify' }).data, { action: 'notify', subject: '', message: '' });
+  assert.equal(parseAdminAction({ action: 'notify' }).error, 'Unknown action.');
   assert.equal(parseAdminAction({ action: 'setOpen', open: 'yes' }).data, undefined);
   assert.equal(parseAdminAction({ action: 'setOpen', open: true }).data.open, true);
 });
@@ -86,10 +86,8 @@ test('admin: opening a batch needs whole numbers 0-5000 and at least one donut',
   assert.ok(parseAdminAction({ action: 'open', flavours: { ' Cream': 1, 'Cream ': 1 } }).error, 'names that tidy to the same flavour are refused');
 });
 
-test('admin: stock and notify text limits', () => {
+test('admin: stock limits', () => {
   assert.ok(parseAdminAction({ action: 'setStock', stock: { Cream: 1.5 } }).error);
-  assert.ok(parseAdminAction({ action: 'notify', message: 'x'.repeat(601) }).error);
-  assert.deepEqual(parseAdminAction({ action: 'notify' }).data, { action: 'notify', subject: '', message: '' });
 });
 
 test('admin: ?batch= falls back to 0 for anything odd', () => {

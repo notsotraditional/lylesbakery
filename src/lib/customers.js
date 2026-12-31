@@ -1,9 +1,12 @@
 // The customers and orders tables. Server-side writes use the secret key; a customer's own reads use
 // their session, so row security applies, and are filtered by their user id as well.
 import { supabase } from './supabase.js';
+import { addContact, setContactSubscribed } from './mail.js';
 
 const eq = (v) => 'eq.' + encodeURIComponent(v);
 const now = () => new Date().toISOString();
+// The customer is already saved by the time Resend is told, so a Resend problem is logged and fails nothing.
+const toResend = (call) => call().catch((e) => console.error('resend_contact_failed', e.message));
 const admin = (path, opts) => supabase('/rest/v1/' + path, { ...opts, admin: true });
 
 const findByEmail = async (email) => (await admin(`customers?email=${eq(email)}&select=*`))[0];
@@ -19,13 +22,25 @@ export async function ensureCustomer({ email, name = null, phone = null, subscri
 export async function signUpForAlerts({ email, phone }) {
   const existing = email ? await findByEmail(email) : await findByPhone(phone);
   if (!existing) {
-    if (email) return ensureCustomer({ email, phone: phone || null, subscribed_at: now() });
-    return admin('customers', { method: 'POST', body: { phone, subscribed_at: now() } });
+    if (!email) return admin('customers', { method: 'POST', body: { phone, subscribed_at: now() } });
+    await ensureCustomer({ email, phone: phone || null, subscribed_at: now() });
+  } else {
+    const changes = {};
+    if (!existing.subscribed_at || existing.unsubscribed_at) Object.assign(changes, { subscribed_at: now(), unsubscribed_at: null });
+    if (phone && !existing.phone && !existing.auth_user_id) changes.phone = phone;
+    if (Object.keys(changes).length) await update(existing.id, changes);
   }
-  const changes = {};
-  if (!existing.subscribed_at || existing.unsubscribed_at) Object.assign(changes, { subscribed_at: now(), unsubscribed_at: null });
-  if (phone && !existing.phone && !existing.auth_user_id) changes.phone = phone;
-  if (Object.keys(changes).length) await update(existing.id, changes);
+  if (!email) return;
+  await toResend(() => addContact(email));
+  if (existing?.unsubscribed_at) await toResend(() => setContactSubscribed(email, true));
+}
+
+// Called when someone signs in to their account. Someone who opted out stays opted out.
+export async function accountCreated(email) {
+  const customer = await ensureCustomer({ email, subscribed_at: now() });
+  if (customer.unsubscribed_at) return;
+  if (!customer.subscribed_at) await update(customer.id, { subscribed_at: now() });
+  await toResend(() => addContact(email));
 }
 
 // `o` is the paid order as the webhook builds it. Saving the same ref twice does nothing.
@@ -53,8 +68,10 @@ async function allRows(query) {
 }
 
 export const listCustomers = () => allRows('customers?select=email,phone,name,email_verified_at,subscribed_at,unsubscribed_at,created_at&order=created_at.desc');
-export const listSubscribers = () => allRows('customers?select=email,unsubscribe_token&subscribed_at=not.is.null&unsubscribed_at=is.null&email=not.is.null&order=created_at.asc');
-export const unsubscribeByToken = (token) => admin(`customers?unsubscribe_token=${eq(token)}`, { method: 'PATCH', body: { unsubscribed_at: now() } });
+export async function unsubscribeByToken(token) {
+  const rows = await admin(`customers?unsubscribe_token=${eq(token)}&select=email`, { method: 'PATCH', body: { unsubscribed_at: now() }, prefer: 'return=representation' });
+  for (const { email } of rows) if (email) await toResend(() => setContactSubscribed(email, false));
+}
 
 export async function myAccount({ user, token }) {
   const own = (path) => supabase('/rest/v1/' + path, { token });
@@ -69,4 +86,7 @@ export async function setSubscription({ user, token }, subscribed) {
   await ensureCustomer({ email: user.email.toLowerCase() }); // a verified visitor may not have a record yet
   const changes = subscribed ? { subscribed_at: now(), unsubscribed_at: null } : { unsubscribed_at: now() };
   await supabase(`/rest/v1/customers?auth_user_id=${eq(user.id)}`, { method: 'PATCH', body: changes, token });
+  const email = user.email.toLowerCase();
+  if (subscribed) await toResend(() => addContact(email));
+  await toResend(() => setContactSubscribed(email, subscribed));
 }

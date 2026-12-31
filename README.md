@@ -18,6 +18,7 @@ Local development: `pnpm install`, put the variables below in `.env.local`, then
    - `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY` – from the Supabase project's API settings. The secret key bypasses all access rules: server only.
    - `OWNER_EMAIL` – where new-order emails go
    - `RESEND_API_KEY` – from resend.com (needed for emails; the site works without it, but nobody gets emailed)
+   - `RESEND_CONTACTS_API_KEY`, `RESEND_WAITLIST_SEGMENT_ID` – a **Full access** Resend key and the segment that alert sign-ups and new accounts are added to
    - `YOCO_SECRET_KEY` – from the Yoco app (Checkout API integration > How to connect). Start with the **test** key `sk_test_...`.
    - `YOCO_WEBHOOK_SECRET` – printed once when you register the webhook (step 4).
    - `SITE_URL` – the public address of the site, e.g. `https://lyles.example.com` (no trailing slash).
@@ -51,7 +52,7 @@ If someone pays after their hold expired and the donuts have since sold, the ord
 - Preview each state: `/?demo=open` and `/?demo=soldout`.
 
 ## Customers and alerts
-Customers and paid orders are stored in Supabase (`supabase/migrations`). Customers sign in at `/account` with an emailed code to see their orders and switch alerts on or off. In `/admin`: open the new batch, then **Email everyone** to alert subscribers (each email has an unsubscribe link). For WhatsApp, **Copy WhatsApp numbers**.
+Customers and paid orders are stored in Supabase (`supabase/migrations`). Customers sign in at `/account` with an emailed code to see their orders and switch alerts on or off. Alert sign-ups and new accounts are also added to Resend, which sends the alert emails. For WhatsApp, use **Copy WhatsApp numbers** in `/admin`.
 
 Redis still holds stock, payment holds and the admin's per-batch order list.
 
