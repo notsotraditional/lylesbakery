@@ -17,6 +17,8 @@ export default defineConfig({
       SITE_URL: secret(),
       FROM_EMAIL: secret(),
       RESEND_API_KEY: secret(),
+      RESEND_CONTACTS_API_KEY: secret(),
+      RESEND_WAITLIST_SEGMENT_ID: secret(),
       YOCO_SECRET_KEY: secret(),
       YOCO_WEBHOOK_SECRET: secret(),
       YOCO_API_BASE: secret(),

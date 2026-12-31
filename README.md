@@ -18,6 +18,8 @@ Local development: `pnpm install`, put the variables below in `.env.local`, then
    - `ADMIN_TOKEN` – the password for `/admin` (make it long)
    - `OWNER_EMAIL` – where new-order emails go
    - `RESEND_API_KEY` – from resend.com (needed for emails; the site works without it, but nobody gets emailed)
+   - `RESEND_CONTACTS_API_KEY` – a second Resend key with **Full access**, used to add waitlist emails to your Resend audience
+   - `RESEND_WAITLIST_SEGMENT_ID` – the ID of the Resend segment they join (it is in the address bar when you open the segment)
    - `YOCO_SECRET_KEY` – from the Yoco app (Checkout API integration > How to connect). Start with the **test** key `sk_test_...`.
    - `YOCO_WEBHOOK_SECRET` – printed once when you register the webhook (step 4).
    - `SITE_URL` – the public address of the site, e.g. `https://lyles.example.com` (no trailing slash).
