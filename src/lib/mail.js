@@ -15,6 +15,33 @@ async function resend(path, payload) {
   return r.json().catch(() => ({}));
 }
 
+// Resend contacts. These need a "Full access" key: a sending-only key is refused.
+async function contacts(method, path, payload) {
+  const key = env('RESEND_CONTACTS_API_KEY');
+  if (!key || !env('RESEND_WAITLIST_SEGMENT_ID')) return { skipped: true };
+  const r = await fetch((env('RESEND_API_BASE') || 'https://api.resend.com') + path, {
+    method,
+    headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: payload && JSON.stringify(payload),
+    signal: AbortSignal.timeout(5000), // the customer is waiting on this
+  });
+  if (!r.ok) throw new Error(`resend_${r.status}`);
+  return { ok: true };
+}
+
+// `unsubscribed` is left out on purpose, so adding someone again never overrides an opt-out.
+export async function addContact(email) {
+  const segment = env('RESEND_WAITLIST_SEGMENT_ID');
+  try {
+    await contacts('POST', '/contacts', { email, segments: [{ id: segment }] });
+  } catch (e) {
+    console.warn('contact_create_failed', e.message); // may already exist: the next call settles it
+  }
+  return contacts('POST', `/contacts/${encodeURIComponent(email)}/segments/${encodeURIComponent(segment)}`);
+}
+
+export const setContactSubscribed = (email, subscribed) => contacts('PATCH', `/contacts/${encodeURIComponent(email)}`, { unsubscribed: !subscribed });
+
 export const sendMail = ({ to, subject, html }) => resend('/emails', { from: FROM(), to: [].concat(to), subject, html });
 export const sendMany = (messages) => resend('/emails/batch', messages.map((m) => ({ from: FROM(), to: [m.to], subject: m.subject, html: m.html })));
 

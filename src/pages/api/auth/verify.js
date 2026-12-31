@@ -3,6 +3,7 @@ import { readBody, send, sameOrigin } from '../../../lib/util.js';
 import { codeVerify } from '../../../shared/contracts/auth.js';
 import { verifyCode, saveSession, isAdmin } from '../../../lib/auth.js';
 import { allow } from '../../../lib/ratelimit.js';
+import { accountCreated } from '../../../lib/customers.js';
 
 export const prerender = false;
 
@@ -17,7 +18,10 @@ export async function POST(context) {
     if (!(await allow('verify:' + email, 6, 600))) return send(429, { error: 'Too many tries. Wait ten minutes, then ask for a new code.' });
     const session = await verifyCode(email, code);
     saveSession(context, session);
-    return send(200, { ok: true, admin: isAdmin(session.user) });
+    const admin = isAdmin(session.user);
+    // They are signed in either way, so a problem saving the profile does not fail the sign-in.
+    if (!admin) await accountCreated(email).catch((e) => console.error('account_profile_failed', e.message));
+    return send(200, { ok: true, admin });
   } catch (e) {
     if (e.status >= 400 && e.status < 500) return send(401, { error: WRONG });
     console.error('code_verify_failed', e.message);

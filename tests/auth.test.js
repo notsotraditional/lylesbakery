@@ -15,7 +15,7 @@ const ADMIN = 'boss@example.test'; // the only stand-in user holding the admin r
 const userFor = (email, factors = []) => ({ id: 'u-' + email, email, factors, app_metadata: email === ADMIN ? { role: 'admin' } : {} });
 const userToken = (email, aal = 'aal1', factors = []) => { const t = jwt(email, aal); users.set(t, userFor(email, factors)); return t; };
 const db = { customers: [], orders: [] };
-const mail = [], log = [], kv = new Map();
+const mail = [], log = [], contacts = [], kv = new Map();
 let redisHits = 0, app;
 
 const match = (row, params) => [...params].every(([k, v]) => {
@@ -44,6 +44,7 @@ const stub = http.createServer((req, res) => {
     const bearer = (req.headers.authorization || '').replace('Bearer ', '');
     log.push({ method: req.method, path: url.pathname, query: url.search, key: req.headers.apikey, bearer });
     if (url.pathname === '/redis') return send(200, { result: redis(body) });
+    if (url.pathname.startsWith('/contacts')) { contacts.push([req.method, decodeURIComponent(url.pathname), body]); return send(200, {}); }
     if (url.pathname.startsWith('/emails')) { mail.push(...[body].flat()); return send(200, {}); }
     if (url.pathname === '/auth/v1/admin/generate_link') return req.headers.apikey === 'sb_secret_test' ? send(200, { email_otp: '123456' }) : send(401, {});
     if (url.pathname === '/auth/v1/verify') return body.token === '123456' ? send(200, { access_token: userToken(body.email), refresh_token: 'r', user: userFor(body.email) }) : send(403, {});
@@ -90,7 +91,7 @@ before(async () => {
       ...process.env,
       ASTRO_DEV_BACKGROUND: '1', // keep it as our child process, so it can be stopped afterwards
       SUPABASE_URL: fake, SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_test', SUPABASE_SECRET_KEY: 'sb_secret_test',
-      RESEND_API_KEY: 're_test', RESEND_API_BASE: fake, FROM_EMAIL: 'a@example.test',
+      RESEND_API_KEY: 're_test', RESEND_API_BASE: fake, RESEND_CONTACTS_API_KEY: 're_contacts_test', RESEND_WAITLIST_SEGMENT_ID: 'seg1', FROM_EMAIL: 'a@example.test',
       OWNER_EMAIL: '', SITE_URL: base, YOCO_WEBHOOK_SECRET: WEBHOOK_SECRET, YOCO_SECRET_KEY: '',
       KV_REST_API_URL: fake + '/redis', KV_REST_API_TOKEN: 'test', DB_KV_REST_API_URL: '', DB_KV_REST_API_TOKEN: '',
     },
@@ -142,6 +143,8 @@ test('sign-in by code sets protected cookies; a wrong code does not', async () =
   assert.equal(good.status, 200);
   assert.equal(good.cookie.length, 2);
   for (const c of good.cookie) assert.match(c, /HttpOnly; SameSite=Lax/i);
+  assert.equal(db.customers.filter((c) => c.email === 'new@example.test').length, 1);
+  assert.ok(contacts.some((c) => c[1] === '/contacts/new@example.test/segments/seg1'));
 });
 
 test("a customer sees only their own orders and cannot change another's alerts", async () => {
@@ -168,6 +171,7 @@ test('waitlist, alert email and unsubscribe link', async () => {
   assert.equal((await call('/api/waitlist', { body: { email: 'w@example.test' } })).status, 200);
   assert.equal((await call('/api/waitlist', { body: { email: 'w@example.test' } })).status, 200);
   assert.equal(db.customers.length, 1);
+  assert.deepEqual(contacts.find((c) => c[1] === '/contacts' && c[2].email === 'w@example.test')[2], { email: 'w@example.test', segments: [{ id: 'seg1' }] });
   db.customers.push({ id: 'out', email: 'out@example.test', subscribed_at: 'y', unsubscribed_at: 'y', unsubscribe_token: crypto.randomUUID() });
   mail.length = 0;
   const admin = userToken('boss@example.test', 'aal2');
@@ -177,6 +181,7 @@ test('waitlist, alert email and unsubscribe link', async () => {
   assert.equal((await call('/api/unsubscribe', { body: { token: 'nope' } })).status, 422);
   assert.equal((await call('/api/unsubscribe', { body: { token } })).status, 200);
   assert.ok(db.customers[0].unsubscribed_at);
+  assert.deepEqual(contacts.at(-1), ['PATCH', '/contacts/w@example.test', { unsubscribed: true }]);
 });
 
 test('a paid order is saved once, against a guest record that keeps existing details', async () => {
