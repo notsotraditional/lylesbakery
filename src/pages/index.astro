@@ -90,16 +90,18 @@
 
   <!-- SOLD OUT -->
   <section id="view-soldout" class="card soldout center" hidden>
-    <p class="eyebrow">This batch is done</p>
-    <h2><span class="tilt">Orders are all sold&nbsp;out</span></h2>
-    <p class="lead">Sign up to get an alert when the next batch is available for order.</p>
-    <form id="wait-form" novalidate>
-      <input class="hp" type="text" name="company" tabindex="-1" autocomplete="off" aria-hidden="true">
-      <label class="f" id="w-email"><span>Email</span><input type="email" name="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com"><span class="err" id="err-w-email" role="alert"></span></label>
-      <label class="f" id="w-phone"><span>WhatsApp number</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="082 123 4567"><span class="err" id="err-w-phone" role="alert"></span></label>
-      <p class="form-err" id="wait-err" role="alert" hidden></p>
-      <button class="btn" type="submit" id="wait-submit">Alert me</button>
-    </form>
+    <div id="wait-ask">
+      <p class="eyebrow">This batch is done</p>
+      <h2><span class="tilt">Orders are all sold&nbsp;out</span></h2>
+      <p class="lead">Sign up to get an alert when the next batch is available for order.</p>
+      <form id="wait-form" novalidate>
+        <input class="hp" type="text" name="company" tabindex="-1" autocomplete="off" aria-hidden="true">
+        <label class="f" id="w-email"><span>Email</span><input type="email" name="email" autocomplete="email" inputmode="email" maxlength="254" placeholder="you@example.com"><span class="err" id="err-w-email" role="alert"></span></label>
+        <label class="f" id="w-phone"><span>WhatsApp number</span><input type="tel" name="phone" autocomplete="tel" inputmode="tel" maxlength="30" placeholder="082 123 4567"><span class="err" id="err-w-phone" role="alert"></span></label>
+        <p class="form-err" id="wait-err" role="alert" hidden></p>
+        <button class="btn" type="submit" id="wait-submit">Alert me</button>
+      </form>
+    </div>
     <div id="wait-done" class="thanks" hidden>
       <h2><span class="tilt">You're on the list!</span></h2>
       <p>We'll message you as soon as the next batch opens.</p>
