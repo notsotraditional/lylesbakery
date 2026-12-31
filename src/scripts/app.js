@@ -218,7 +218,7 @@ import { parseWaitlist } from '../shared/contracts/waitlist.js';
     btn.disabled = true; btn.textContent = 'Saving…';
     try {
       const r = await post('/api/waitlist', { email, phone, company: f.get('company') || '' });
-      if (r.ok) { form.hidden = true; $('.lead', form.parentNode).hidden = true; $('#wait-done').hidden = false; return; }
+      if (r.ok) { $('#wait-ask').hidden = true; $('#wait-done').hidden = false; return; }
       if (r.status === 422 && r.data.errors) return showErrors(form, r.data.errors, 'w-');
       formError('#wait-err', 'Something went wrong. Please try again in a moment.');
     } catch (_) {
